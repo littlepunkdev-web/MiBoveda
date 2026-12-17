@@ -102,7 +102,6 @@ textarea{resize:vertical;min-height:60px}
 .df-rest{background:rgba(57,255,20,.15);color:var(--green)}
 .df-del{background:rgba(255,30,60,.15);color:var(--red)}
 
-/* Pantalla de bloqueo / bienvenida */
 #lockScreen{position:fixed;inset:0;background:var(--bg);z-index:500;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;overflow-y:auto}
 #lockScreen.hidden{display:none}
 .lock-logo{font-size:30px;font-weight:900;letter-spacing:3px;margin-bottom:8px;background:linear-gradient(90deg,var(--red),var(--purple),var(--green));-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -112,13 +111,13 @@ textarea{resize:vertical;min-height:60px}
 .lock-box input{font-size:16px;text-align:center;letter-spacing:1px}
 .lock-btn{width:100%;margin-top:14px;padding:15px;border-radius:12px;border:none;background:linear-gradient(135deg,var(--red),var(--purple));color:#fff;font-size:16px;font-weight:700;cursor:pointer}
 .lock-btn.secondary{background:var(--surface2);border:1px solid #333;color:var(--text);font-size:14px;padding:12px;margin-top:8px}
-.lock-msg{font-size:12px;color:var(--red);text-align:center;margin-top:10px;min-height:16px}
+.lock-btn.link{background:none;border:none;color:var(--purple);font-size:12px;text-decoration:underline;padding:6px;margin-top:10px;font-weight:600}
+.lock-msg{font-size:12px;color:var(--red);text-align:center;margin-top:10px;min-height:16px;line-height:1.4}
 .key-view{font-family:monospace;font-size:15px;background:var(--surface2);border:1px solid var(--purple);border-radius:10px;padding:12px;text-align:center;word-break:break-all;letter-spacing:1px;color:var(--green);margin-bottom:10px}
 .warn-box{background:rgba(255,30,60,.1);border:1px solid rgba(255,30,60,.4);border-radius:10px;padding:10px;font-size:12px;color:#ffb0b8;line-height:1.5;margin-bottom:12px}
 .check-row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin:10px 0}
 .check-row input{width:auto;padding:0;margin:0;accent-color:var(--purple)}
 
-/* Toast */
 .toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--surface2);border:1px solid var(--purple);color:var(--text);padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;transition:all .3s;z-index:300;pointer-events:none;max-width:90%;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
@@ -149,12 +148,13 @@ textarea{resize:vertical;min-height:60px}
 <div id="vista-info" class="vista">
   <div class="info-container">
     <div class="logo-texto">MI BÓVEDA</div>
-    <div class="version">v1.1</div>
+    <div class="version">v1.3</div>
     <div class="creditos-box"><p>Creado por</p><strong>LITTLEPUNK & DEEPSEEK</strong></div>
     <div class="fecha-creacion" id="fechaCreacion"></div>
 
     <div class="seccion-titulo" style="margin:0 0 12px 0;align-self:flex-start;text-align:left">Seguridad</div>
     <button class="btn-respaldo danger" onclick="bloquearAhora()">🔒 Bloquear ahora</button>
+    <button class="btn-respaldo" onclick="verMaestraActual()">👁️ Ver contraseña maestra actual</button>
     <button class="btn-respaldo import" onclick="generarNuevaMaestra()">🎲 Generar nueva contraseña maestra</button>
     <div class="drive-state" style="margin:0 0 12px 0">Bloqueo por inactividad: <b id="inactLabel" style="color:var(--text)">2 min</b></div>
     <button class="btn-respaldo" onclick="ciclarInactividad()">⏱️ Cambiar tiempo de bloqueo</button>
@@ -224,6 +224,8 @@ let inactIdx = parseInt(localStorage.getItem("boveda_inact") ?? "1", 10);
 if(isNaN(inactIdx) || inactIdx < 0 || inactIdx > 3) inactIdx = 1;
 let inactTimer = null;
 let passVisibleId = null;
+let resetConfirmPendiente = false;
+let maestraActualGuardada = null; // solo en memoria durante la sesión para el botón "ver maestra"
 
 let fechaCreacionApp = localStorage.getItem("boveda_fecha");
 if(!fechaCreacionApp){
@@ -231,7 +233,6 @@ if(!fechaCreacionApp){
   localStorage.setItem("boveda_fecha", fechaCreacionApp);
 }
 
-/* ===== UTILIDADES ===== */
 function toast(msg){
   const t = document.getElementById("toast");
   t.textContent = msg;
@@ -274,8 +275,6 @@ async function descifrarTexto(obj, key){
   const pt = await crypto.subtle.decrypt({name:"AES-GCM", iv}, key, ct);
   return new TextDecoder().decode(pt);
 }
-
-/* ===== GENERADOR DE CONTRASEÑAS ===== */
 function generarPassword(len=18){
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*_-+=";
   let out = "";
@@ -284,12 +283,9 @@ function generarPassword(len=18){
   for(let i=0;i<len;i++) out += chars[arr[i] % chars.length];
   return out;
 }
-
-/* ===== PORTAPAPELES CON AUTO-BORRADO ===== */
 async function copiarConBorrado(texto, segundos=15){
-  try {
-    await navigator.clipboard.writeText(texto);
-  } catch(e){
+  try { await navigator.clipboard.writeText(texto); }
+  catch(e){
     const ta = document.createElement("textarea");
     ta.value = texto; document.body.appendChild(ta); ta.select();
     document.execCommand("copy"); document.body.removeChild(ta);
@@ -302,8 +298,6 @@ async function copiarConBorrado(texto, segundos=15){
     } catch(e){}
   }, segundos * 1000);
 }
-
-/* ===== DESCARGA DE .TXT ===== */
 function exportarLlaveTxt(pass){
   const contenido =
 `========================================
@@ -322,14 +316,11 @@ IMPORTANTE:
   const blob = new Blob([contenido], {type:"text/plain;charset=utf-8"});
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = url;
-  a.download = "mi_llave_maestra.txt";
+  a.href = url; a.download = "mi_llave_maestra.txt";
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   URL.revokeObjectURL(url);
   toast("Archivo .txt descargado");
 }
-
-/* ===== ESTADO DE BÓVEDA ===== */
 function getVaultObj(){ return JSON.parse(localStorage.getItem("boveda_vault") || "null"); }
 function setVaultObj(obj){ localStorage.setItem("boveda_vault", JSON.stringify(obj)); }
 
@@ -342,9 +333,9 @@ function mostrarLock(){
   lock.classList.remove("hidden");
 
   if(!vault){
-    // PRIMER ARRANQUE: generar llave maestra automática
     const nueva = generarPassword(24);
     window._nuevaMaestraSetup = nueva;
+    maestraActualGuardada = null;
     sub.textContent = "Se generó tu contraseña maestra automática. Guardala antes de continuar.";
     box.innerHTML = `
       <h2>Tu contraseña maestra</h2>
@@ -362,12 +353,12 @@ function mostrarLock(){
     return;
   }
 
-  // DESBLOQUEO NORMAL
   sub.textContent = "Ingresá tu contraseña maestra para ver tus cuentas.";
   box.innerHTML = `
     <h2>Desbloquear bóveda</h2>
     <input type="password" id="masterPass" placeholder="Contraseña maestra" autocomplete="off">
     <button class="lock-btn" onclick="intentarDesbloquear()">Desbloquear</button>
+    <button class="lock-btn link" onclick="solicitarReinicio()">¿Olvidaste tu contraseña? Reiniciar bóveda</button>
     <div class="lock-msg" id="lockMsg"></div>
   `;
   setTimeout(()=>{ const el=document.getElementById("masterPass"); if(el) el.focus(); }, 200);
@@ -375,31 +366,21 @@ function mostrarLock(){
 function toggleSetupBtn(){
   const chk = document.getElementById("chkGuardada");
   const btn = document.getElementById("btnCrearSetup");
-  if(chk && btn){
-    btn.disabled = !chk.checked;
-    btn.style.opacity = chk.checked ? "1" : ".4";
-  }
+  if(chk && btn){ btn.disabled = !chk.checked; btn.style.opacity = chk.checked ? "1" : ".4"; }
 }
-function copiarMaestraSetup(){
-  if(window._nuevaMaestraSetup) copiarConBorrado(window._nuevaMaestraSetup, 15);
-}
-function exportarSetup(){
-  if(window._nuevaMaestraSetup) exportarLlaveTxt(window._nuevaMaestraSetup);
-}
+function copiarMaestraSetup(){ if(window._nuevaMaestraSetup) copiarConBorrado(window._nuevaMaestraSetup, 15); }
+function exportarSetup(){ if(window._nuevaMaestraSetup) exportarLlaveTxt(window._nuevaMaestraSetup); }
 async function confirmarSetup(){
-  const pass = window._nuevaMaestraSetup;
-  if(!pass) return;
+  const pass = window._nuevaMaestraSetup; if(!pass) return;
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const key = await derivarClave(pass, salt);
   const test = await cifrarTexto("ok", key);
   setVaultObj({ salt: b64(salt), test, data: null });
-  claveAES = key;
-  cuentas = [];
+  claveAES = key; cuentas = [];
+  maestraActualGuardada = pass;
   await guardarCifrado();
   window._nuevaMaestraSetup = null;
-  ocultarLock();
-  render();
-  reiniciarInactividad();
+  ocultarLock(); render(); reiniciarInactividad();
 }
 async function intentarDesbloquear(){
   const p = document.getElementById("masterPass").value;
@@ -413,19 +394,45 @@ async function intentarDesbloquear(){
     const test = await descifrarTexto(vault.test, key);
     if(test !== "ok") throw new Error("bad");
     claveAES = key;
+    maestraActualGuardada = p;
     if(vault.data){
       const json = await descifrarTexto(vault.data, key);
       cuentas = JSON.parse(json);
     } else cuentas = [];
-    ocultarLock();
-    render();
-    reiniciarInactividad();
+    ocultarLock(); render(); reiniciarInactividad();
   } catch(e){
-    msg.textContent = "Contraseña incorrecta.";
+    msg.textContent = "Contraseña incorrecta. Si no la recordás, tocá '¿Olvidaste tu contraseña?' para reiniciar la bóveda (se borran los datos).";
   }
 }
-function ocultarLock(){ document.getElementById("lockScreen").classList.add("hidden"); }
 
+/* ===== REINICIO DE BÓVEDA ===== */
+function solicitarReinicio(){
+  if(resetConfirmPendiente) return;
+  resetConfirmPendiente = true;
+  const box = document.getElementById("lockBox");
+  const sub = document.getElementById("lockSub");
+  sub.textContent = "Reiniciar bóveda borra TODAS las cuentas guardadas en este dispositivo.";
+  box.innerHTML = `
+    <h2>⚠️ Reiniciar bóveda</h2>
+    <div class="warn-box">
+      Si reiniciás la bóveda:<br><br>
+      • Se borran <b>todas las cuentas</b> guardadas con la contraseña anterior.<br>
+      • Se genera una <b>contraseña maestra nueva</b>.<br>
+      • Las copias que hayas subido a Drive <b>no se borran</b>, pero siguen cifradas con la contraseña vieja.<br>
+      • No se pueden recuperar las cuentas si no tenés la contraseña anterior.
+    </div>
+    <button class="lock-btn" style="background:linear-gradient(135deg,#FF1E3C,#B026FF)" onclick="confirmarReinicio()">Sí, reiniciar bóveda</button>
+    <button class="lock-btn secondary" onclick="cancelarReinicio()">Cancelar y volver</button>
+  `;
+}
+function cancelarReinicio(){ resetConfirmPendiente = false; mostrarLock(); }
+async function confirmarReinicio(){
+  resetConfirmPendiente = false;
+  localStorage.removeItem("boveda_vault");
+  claveAES = null; cuentas = []; maestraActualGuardada = null;
+  mostrarLock();
+}
+function ocultarLock(){ document.getElementById("lockScreen").classList.add("hidden"); }
 async function guardarCifrado(){
   const vault = getVaultObj();
   if(!vault || !claveAES) return;
@@ -434,7 +441,7 @@ async function guardarCifrado(){
   setVaultObj(vault);
 }
 
-/* ===== BLOQUEO POR INACTIVIDAD ===== */
+/* ===== INACTIVIDAD ===== */
 function reiniciarInactividad(){
   clearTimeout(inactTimer);
   const seg = INACT_OPTS[inactIdx];
@@ -447,9 +454,7 @@ function reiniciarInactividad(){
   }, {passive:true});
 });
 function bloquearAhora(){
-  claveAES = null;
-  cuentas = [];
-  passVisibleId = null;
+  claveAES = null; cuentas = []; passVisibleId = null; maestraActualGuardada = null;
   document.getElementById("modal").classList.remove("show");
   document.getElementById("modalView").classList.remove("show");
   mostrarLock();
@@ -462,7 +467,39 @@ function ciclarInactividad(){
   reiniciarInactividad();
 }
 
-/* ===== GENERAR NUEVA CONTRASEÑA MAESTRA ===== */
+/* ===== VER MAESTRA ACTUAL ===== */
+async function verMaestraActual(){
+  const p = prompt("Para ver tu contraseña maestra actual, ingresala de nuevo:");
+  if(p === null) return;
+  if(!p){ alert("Contraseña requerida."); return; }
+  try {
+    const vault = getVaultObj();
+    const salt = unb64(vault.salt);
+    const key = await derivarClave(p, salt);
+    const test = await descifrarTexto(vault.test, key);
+    if(test !== "ok") throw new Error("bad");
+    maestraActualGuardada = p;
+    const lock = document.getElementById("lockScreen");
+    const box = document.getElementById("lockBox");
+    const sub = document.getElementById("lockSub");
+    lock.classList.remove("hidden");
+    sub.textContent = "Contraseña maestra actual:";
+    box.innerHTML = `
+      <h2>🔑 Tu contraseña maestra</h2>
+      <div class="key-view">${p}</div>
+      <div class="warn-box">
+        Guardala en un lugar seguro. Si la perdés, no podrás recuperar tus cuentas.
+      </div>
+      <button class="lock-btn" onclick="copiarConBorrado('${p}',15)">📋 Copiar (se borra en 15s)</button>
+      <button class="lock-btn secondary" onclick="exportarLlaveTxt('${p}')">⬇️ Exportar .txt al celular</button>
+      <button class="lock-btn secondary" onclick="volverABoveda()">Cerrar</button>
+    `;
+  } catch(e){
+    alert("Contraseña incorrecta.");
+  }
+}
+
+/* ===== NUEVA MAESTRA ===== */
 async function generarNuevaMaestra(){
   const actual = prompt("Ingresá tu contraseña maestra ACTUAL para confirmar:");
   if(actual === null) return;
@@ -482,8 +519,8 @@ async function generarNuevaMaestra(){
     const dataNueva = await cifrarTexto(json, keyNueva);
     setVaultObj({ salt: b64(salt), test: testNuevo, data: dataNueva });
     claveAES = keyNueva;
+    maestraActualGuardada = nueva;
 
-    // Mostrar cartel con la nueva contraseña
     const lock = document.getElementById("lockScreen");
     const box = document.getElementById("lockBox");
     const sub = document.getElementById("lockSub");
@@ -496,32 +533,21 @@ async function generarNuevaMaestra(){
         Ya podés <b>eliminar la contraseña anterior</b>.<br>
         Guardá esta nueva AHORA. No se vuelve a mostrar.
       </div>
-      <button class="lock-btn" onclick="copiarNuevaMaestra('${nueva}')">📋 Copiar (se borra en 15s)</button>
-      <button class="lock-btn secondary" onclick="exportarNuevaMaestra('${nueva}')">⬇️ Exportar .txt al celular</button>
+      <button class="lock-btn" onclick="copiarConBorrado('${nueva}',15)">📋 Copiar (se borra en 15s)</button>
+      <button class="lock-btn secondary" onclick="exportarLlaveTxt('${nueva}')">⬇️ Exportar .txt al celular</button>
       <label class="check-row"><input type="checkbox" id="chkNuevaGuardada" onchange="toggleNuevaBtn()"> Ya guardé la nueva contraseña</label>
       <button class="lock-btn" id="btnEntrarNueva" onclick="volverABoveda()" disabled style="opacity:.4">Entrar a la bóveda</button>
     `;
-    window._nuevaMaestraSetup = nueva;
   } catch(e){
     alert("Contraseña actual incorrecta.");
   }
 }
-function copiarNuevaMaestra(p){ copiarConBorrado(p, 15); }
-function exportarNuevaMaestra(p){ exportarLlaveTxt(p); }
 function toggleNuevaBtn(){
   const chk = document.getElementById("chkNuevaGuardada");
   const btn = document.getElementById("btnEntrarNueva");
-  if(chk && btn){
-    btn.disabled = !chk.checked;
-    btn.style.opacity = chk.checked ? "1" : ".4";
-  }
+  if(chk && btn){ btn.disabled = !chk.checked; btn.style.opacity = chk.checked ? "1" : ".4"; }
 }
-function volverABoveda(){
-  window._nuevaMaestraSetup = null;
-  ocultarLock();
-  render();
-  reiniciarInactividad();
-}
+function volverABoveda(){ ocultarLock(); render(); reiniciarInactividad(); }
 
 /* ===== VISTAS ===== */
 function cambiarVista(v){
@@ -539,8 +565,7 @@ function cambiarVista(v){
 
 /* ===== FILTROS Y LISTA ===== */
 function renderFiltros(){
-  const cont = document.getElementById("filtros");
-  cont.innerHTML = ["todas",...CATS].map(c =>
+  document.getElementById("filtros").innerHTML = ["todas",...CATS].map(c =>
     `<button class="${categoriaFiltro===c?'active':''}" onclick="setFiltro('${c}')">${c==="todas"?"Todas":c}</button>`
   ).join("");
 }
@@ -551,7 +576,6 @@ function catClass(cat){
 function escapeHtml(s){
   return (s||"").replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 }
-
 function render(){
   const q = (document.getElementById("buscar").value || "").toLowerCase();
   const filtradas = cuentas.filter(c => {
@@ -559,10 +583,8 @@ function render(){
     if(q && !((c.servicio||"")+" "+(c.usuario||"")+" "+(c.notas||"")+" "+(c.url||"")).toLowerCase().includes(q)) return false;
     return true;
   }).sort((a,b) => (a.servicio||"").localeCompare(b.servicio||""));
-
   document.getElementById("totCuentas").textContent = cuentas.length;
   document.getElementById("totCats").textContent = new Set(cuentas.map(c=>c.categoria)).size;
-
   const lista = document.getElementById("lista");
   if(filtradas.length === 0){
     lista.innerHTML = '<div class="vacio">No hay cuentas guardadas.<br>Tocá el <b style="color:var(--red)">+</b> para agregar una.</div>';
@@ -580,7 +602,7 @@ function render(){
   `).join("");
 }
 
-/* ===== MODAL EDITAR / NUEVO ===== */
+/* ===== MODAL ===== */
 function abrirModal(id = null){
   editandoId = id;
   const modal = document.getElementById("modal");
@@ -629,8 +651,7 @@ async function guardar(){
     cuentas.push({ id: Date.now()+"-"+Math.random().toString(36).slice(2,8), ...datos });
   }
   await guardarCifrado();
-  cerrarModal();
-  render();
+  cerrarModal(); render();
 }
 function borrar(id){
   if(!confirm("¿Borrar esta cuenta?")) return;
@@ -641,8 +662,7 @@ function borrar(id){
 /* ===== FICHA ===== */
 function verCuenta(id){
   viendoId = id; passVisibleId = null;
-  const c = cuentas.find(x=>x.id===id);
-  if(!c) return;
+  const c = cuentas.find(x=>x.id===id); if(!c) return;
   const pass = c.password || "";
   const masked = "•".repeat(Math.min(Math.max(pass.length, 8), 18));
   document.getElementById("viewSheet").innerHTML = `
@@ -678,7 +698,6 @@ function verCuenta(id){
 function cerrarView(){ document.getElementById("modalView").classList.remove("show"); viendoId = null; passVisibleId = null; }
 function editarDesdeView(){ const id = viendoId; cerrarView(); abrirModal(id); }
 function borrarDesdeView(){ const id = viendoId; cerrarView(); borrar(id); }
-
 function togglePass(id){
   const c = cuentas.find(x=>x.id===id); if(!c) return;
   const el = document.getElementById("passText");
@@ -732,7 +751,7 @@ function importarDatos(e){
       if(!d || !d.salt || !d.test){ alert("Archivo inválido."); return; }
       if(!confirm("Esto reemplazará tu bóveda actual. ¿Seguro?")) return;
       setVaultObj(d);
-      claveAES = null; cuentas = [];
+      claveAES = null; cuentas = []; maestraActualGuardada = null;
       alert("Copia cargada. Ingresá tu contraseña maestra para desbloquearla.");
       mostrarLock();
     } catch(err){ alert("Error al leer el archivo."); }
@@ -831,7 +850,7 @@ async function driveRestaurar(id){
     const d = await r.json();
     if(!d || !d.salt || !d.test){ alert("Archivo inválido."); return; }
     setVaultObj(d);
-    claveAES = null; cuentas = [];
+    claveAES = null; cuentas = []; maestraActualGuardada = null;
     document.getElementById("driveList").classList.remove("show");
     alert("Copia cargada. Ingresá tu contraseña maestra para desbloquearla.");
     mostrarLock();

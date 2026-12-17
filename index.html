@@ -158,7 +158,7 @@ textarea{resize:vertical;min-height:60px}
 <div id="vista-info" class="vista">
   <div class="info-container">
     <div class="logo-texto">MI BÓVEDA</div>
-    <div class="version">v1.6</div>
+    <div class="version">v1.7</div>
     <div class="creditos-box"><p>Creado por</p><strong>LITTLEPUNK & DEEPSEEK</strong></div>
     <div class="fecha-creacion" id="fechaCreacion"></div>
 
@@ -344,7 +344,7 @@ IMPORTANTE:
 function getVaultObj(){ return JSON.parse(localStorage.getItem("boveda_vault") || "null"); }
 function setVaultObj(obj){ localStorage.setItem("boveda_vault", JSON.stringify(obj)); }
 
-/* ===== HASH DE PIN (para guardar dentro del vault) ===== */
+/* ===== PIN dentro del vault ===== */
 async function hashPin(pin, saltB64){
   const enc = new TextEncoder();
   const salt = saltB64 ? unb64(saltB64) : crypto.getRandomValues(new Uint8Array(16));
@@ -367,9 +367,10 @@ function setPinGuardado(pinObj){
   if(pinObj) vault.pin = pinObj;
   else delete vault.pin;
   setVaultObj(vault);
+  // Aseguramos que el vault quede guardado con el PIN incluido (aunque data no cambie)
+  // El PIN viaja en el objeto vault que se sube a Drive / se exporta.
 }
 
-/* ===== MIGRACIÓN PIN ANTIGUO ===== */
 function migrarPinAntiguo(){
   const viejo = JSON.parse(localStorage.getItem("boveda_pin") || "null");
   if(viejo){
@@ -382,7 +383,6 @@ function migrarPinAntiguo(){
   }
 }
 
-/* ===== PANTALLA DE BIENVENIDA / BLOQUEO ===== */
 function mostrarLock(){
   const vault = getVaultObj();
   const lock = document.getElementById("lockScreen");
@@ -541,7 +541,6 @@ async function guardarCifrado(){
   setVaultObj(vault);
 }
 
-/* ===== INACTIVIDAD ===== */
 function reiniciarInactividad(){
   clearTimeout(inactTimer);
   const seg = INACT_OPTS[inactIdx];
@@ -568,7 +567,6 @@ function ciclarInactividad(){
   reiniciarInactividad();
 }
 
-/* ===== MODAL PIN ===== */
 function abrirPinModal(titulo, subtitulo, callback, esSetup=false){
   pinCallback = callback;
   const box = document.getElementById("pinBox");
@@ -620,7 +618,7 @@ async function guardarPinNuevo(){
   setPinGuardado(h);
   const cb = pinCallback;
   cerrarPinModal();
-  toast("PIN configurado ✅ (subí una copia nueva a Drive para sincronizarlo)");
+  toast("PIN guardado ✅ Subí una copia nueva a Drive para sincronizarlo.");
   if(cb) cb();
 }
 async function verificarPinInput(){
@@ -647,7 +645,6 @@ async function verificarPinInput(){
   if(cb) cb();
 }
 
-/* ===== VER MAESTRA (con PIN) ===== */
 async function verMaestraActual(){
   const hayPin = !!getPinGuardado();
   if(!hayPin){
@@ -683,7 +680,6 @@ function mostrarMaestraEnLock(){
   `;
 }
 
-/* ===== CAMBIAR / QUITAR PIN ===== */
 async function cambiarPin(){
   const actual = prompt("Para cambiar el PIN, ingresá tu contraseña maestra actual:");
   if(actual === null) return;
@@ -695,7 +691,7 @@ async function cambiarPin(){
     const test = await descifrarTexto(vault.test, key);
     if(test !== "ok") throw new Error("bad");
     abrirPinModal("Nuevo PIN", "Elegí un nuevo PIN de 4 a 8 dígitos.", ()=>{
-      toast("PIN actualizado ✅ (subí copia nueva a Drive para sincronizar)");
+      toast("PIN actualizado ✅ Subí copia nueva a Drive para sincronizar.");
     }, true);
   } catch(e){ alert("Contraseña incorrecta."); }
 }
@@ -710,11 +706,10 @@ async function quitarPin(){
     const test = await descifrarTexto(vault.test, key);
     if(test !== "ok") throw new Error("bad");
     setPinGuardado(null);
-    toast("PIN eliminado (subí copia nueva a Drive para sincronizar)");
+    toast("PIN eliminado (subí copia nueva a Drive para sincronizar).");
   } catch(e){ alert("Contraseña incorrecta."); }
 }
 
-/* ===== NUEVA MAESTRA ===== */
 async function generarNuevaMaestra(){
   const actual = prompt("Ingresá tu contraseña maestra ACTUAL para confirmar:");
   if(actual === null) return;
@@ -762,7 +757,6 @@ function toggleNuevaBtn(){
 }
 function volverABoveda(){ ocultarLock(); render(); reiniciarInactividad(); }
 
-/* ===== VISTAS ===== */
 function cambiarVista(v){
   document.querySelectorAll(".vista").forEach(el=>el.classList.remove("active"));
   document.querySelectorAll(".nav-btn").forEach(el=>el.classList.remove("active"));
@@ -776,7 +770,6 @@ function cambiarVista(v){
   reiniciarInactividad();
 }
 
-/* ===== LISTA ===== */
 function renderFiltros(){
   document.getElementById("filtros").innerHTML = ["todas",...CATS].map(c =>
     `<button class="${categoriaFiltro===c?'active':''}" onclick="setFiltro('${c}')">${c==="todas"?"Todas":c}</button>`
@@ -815,7 +808,6 @@ function render(){
   `).join("");
 }
 
-/* ===== MODAL ===== */
 function abrirModal(id = null){
   editandoId = id;
   const modal = document.getElementById("modal");
@@ -872,7 +864,6 @@ function borrar(id){
   guardarCifrado().then(()=>render());
 }
 
-/* ===== FICHA ===== */
 function verCuenta(id){
   viendoId = id; passVisibleId = null;
   const c = cuentas.find(x=>x.id===id); if(!c) return;
@@ -943,7 +934,6 @@ async function generarEnVista(id){
   toast("Contraseña nueva generada");
 }
 
-/* ===== EXPORT / IMPORT LOCAL ===== */
 function exportarDatos(){
   const vault = getVaultObj();
   if(!vault || !vault.data){ alert("No hay datos para exportar."); return; }
@@ -973,7 +963,6 @@ function importarDatos(e){
   reader.readAsText(file);
 }
 
-/* ===== GOOGLE DRIVE ===== */
 let tokenDrive = null, tokenExp = 0, tokenClient = null;
 window.addEventListener("load", ()=>{
   setTimeout(()=>{
@@ -1077,7 +1066,6 @@ async function driveBorrar(id){
   } catch(e){ alert("Error al borrar: " + e.message); }
 }
 
-/* ===== INIT ===== */
 migrarPinAntiguo();
 document.getElementById("hoy").textContent = new Date().toLocaleDateString("es-AR");
 renderFiltros();

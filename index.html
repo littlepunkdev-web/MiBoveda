@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0A0A0A">
+<title>Mi Bóveda</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://apis.google.com/js/api.js"></script>
+<style>
+:root{--bg:#0A0A0A;--surface:#141414;--surface2:#1E1E1E;--red:#FF1E3C;--green:#39FF14;--purple:#B026FF;--text:#F5F5F5;--muted:#888}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;min-height:100vh;padding-bottom:90px}
+header{padding:18px 18px 12px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #222}
+header h1{margin:0;font-size:22px;letter-spacing:1px;background:linear-gradient(90deg,var(--red),var(--purple),var(--green));-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:800}
+.vista{display:none}.vista.active{display:block;animation:fadeIn .3s ease}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.buscador{padding:10px 18px 0}
+.buscador input{width:100%;padding:12px;background:var(--surface2);border:1px solid #333;border-radius:10px;color:var(--text);font-size:14px;outline:none}
+.buscador input:focus{border-color:var(--purple)}
+.filtros{display:flex;gap:8px;padding:12px 18px 4px;overflow-x:auto}
+.filtros button{flex:0 0 auto;padding:8px 14px;border-radius:20px;border:1px solid #333;background:var(--surface2);color:var(--muted);font-size:12px;font-weight:600;cursor:pointer}
+.filtros button.active{background:rgba(176,38,255,.15);color:var(--purple);border-color:var(--purple)}
+.resumen{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px 18px}
+.card{background:var(--surface);border-radius:14px;padding:12px 10px;text-align:center;border:1px solid #222}
+.card .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+.card .val{font-size:16px;font-weight:700;margin-top:4px}
+.card.pur .val{color:var(--purple)}.card.grn .val{color:var(--green)}
+.lista{padding:0 18px}
+.vacio{text-align:center;color:var(--muted);padding:40px 10px;font-size:14px;line-height:1.6}
+.item{background:var(--surface);border-radius:12px;padding:12px 14px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;border-left:3px solid;cursor:pointer;transition:background .2s}
+.item:active{background:var(--surface2)}
+.item.correo{border-left-color:#00B4FF}.item.redes{border-left-color:var(--purple)}.item.bancos{border-left-color:var(--green)}.item.tarjetas{border-left-color:#FFB020}.item.wifi{border-left-color:#00D4FF}.item.juegos{border-left-color:var(--red)}.item.trabajo{border-left-color:#FF6EC7}.item.otras{border-left-color:#aaa}
+.item .info{flex:1;min-width:0}
+.item .nom{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .sub{font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .pass-mask{font-size:13px;color:#555;letter-spacing:2px;margin-left:10px;white-space:nowrap}
+.del{background:none;border:none;color:#555;font-size:18px;margin-left:8px;cursor:pointer;padding:4px}
+.fab{position:fixed;bottom:80px;right:22px;width:60px;height:60px;border-radius:50%;background:linear-gradient(135deg,var(--red),var(--purple));color:#fff;border:none;font-size:30px;font-weight:300;cursor:pointer;box-shadow:0 6px 24px rgba(255,30,60,.45);display:flex;align-items:center;justify-content:center;z-index:50}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:flex-end;justify-content:center;z-index:100;backdrop-filter:blur(4px)}
+.modal.show{display:flex}
+.sheet{background:var(--surface);width:100%;max-width:480px;border-radius:22px 22px 0 0;padding:22px 20px 26px;border-top:2px solid var(--purple);max-height:92vh;overflow-y:auto}
+.sheet h2{margin:0 0 16px;font-size:18px}
+label{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px;text-transform:uppercase;letter-spacing:.5px}
+input,select,textarea{width:100%;padding:12px;background:var(--surface2);border:1px solid #333;border-radius:10px;color:var(--text);font-size:15px;font-family:inherit;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--purple)}
+textarea{resize:vertical;min-height:60px}
+.pass-row{display:flex;gap:8px}
+.pass-row input{flex:1}
+.btn-mini{padding:0 12px;border-radius:10px;border:1px solid #333;background:var(--surface2);color:var(--purple);font-size:13px;font-weight:700;cursor:pointer}
+.guardar{width:100%;margin-top:20px;padding:15px;border-radius:12px;border:none;background:linear-gradient(135deg,var(--red),var(--purple));color:#fff;font-size:16px;font-weight:700;cursor:pointer;letter-spacing:.5px}
+.cancelar{width:100%;margin-top:8px;padding:12px;border-radius:12px;border:1px solid #333;background:none;color:var(--muted);font-size:14px;cursor:pointer}
+.view-sheet{background:var(--surface);width:100%;max-width:480px;border-radius:22px 22px 0 0;padding:22px 20px 26px;border-top:2px solid var(--green);max-height:92vh;overflow-y:auto}
+.view-header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.view-title{font-size:18px;font-weight:800;margin:0;word-break:break-word}
+.view-sub{font-size:12px;color:var(--muted);margin-top:4px}
+.view-tag{display:inline-block;font-size:10px;padding:3px 9px;border-radius:10px;background:var(--surface2);color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-top:6px}
+.view-section{margin-top:16px}
+.view-section h3{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin:0 0 8px}
+.view-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;background:var(--surface2);border-radius:8px;margin-bottom:6px;font-size:13px}
+.view-row .k{color:var(--muted);flex-shrink:0}
+.view-row .v{font-weight:600;text-align:right;word-break:break-word;flex:1}
+.view-pass{font-family:monospace;letter-spacing:1px;font-size:15px}
+.view-pass.hidden{letter-spacing:3px;color:#555}
+.view-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.view-btns button{padding:6px 10px;border-radius:8px;border:none;font-size:12px;font-weight:700;cursor:pointer}
+.btn-show{background:rgba(176,38,255,.15);color:var(--purple)}
+.btn-copy{background:rgba(57,255,20,.15);color:var(--green)}
+.btn-gen{background:rgba(255,30,60,.15);color:var(--red)}
+.view-notas{background:var(--surface2);border-radius:10px;padding:12px;font-size:13px;white-space:pre-wrap;line-height:1.5;color:#ddd;word-break:break-word}
+.view-botones{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
+.view-botones button{flex:1;min-width:100px;padding:12px;border-radius:12px;border:none;font-size:14px;font-weight:700;cursor:pointer}
+.btn-editar{background:linear-gradient(135deg,var(--red),var(--purple));color:#fff}
+.btn-borrar{background:rgba(255,30,60,.12);color:var(--red);border:1px solid rgba(255,30,60,.4)}
+.btn-cerrar-view{width:100%;margin-top:10px;padding:12px;border-radius:12px;border:1px solid #333;background:none;color:var(--muted);font-size:14px;cursor:pointer}
+.bottom-nav{position:fixed;bottom:0;left:0;width:100%;background:var(--surface);border-top:1px solid #222;display:flex;justify-content:space-around;padding:12px 0 18px;z-index:60}
+.nav-btn{background:none;border:none;color:var(--muted);font-size:12px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;padding:5px 10px}
+.nav-btn.active{color:var(--purple)}.nav-btn span.icon{font-size:20px}
+.info-container{padding:30px 24px;text-align:center;display:flex;flex-direction:column;align-items:center}
+.logo-texto{font-size:28px;font-weight:900;letter-spacing:2px;margin-bottom:4px;background:linear-gradient(90deg,var(--red),var(--purple),var(--green));-webkit-background-clip:text;background-clip:text;color:transparent}
+.version{font-size:12px;color:var(--purple);border:1px solid var(--purple);padding:2px 10px;border-radius:20px;margin-bottom:30px}
+.creditos-box{background:var(--surface);border:1px solid #222;border-radius:16px;padding:20px;width:100%;margin-bottom:20px}
+.creditos-box p{margin:8px 0;font-size:14px;color:var(--muted)}
+.creditos-box strong{color:var(--text);font-size:16px;display:block;margin-bottom:4px}
+.fecha-creacion{font-size:13px;color:var(--muted);margin-bottom:20px;line-height:1.5}
+.seccion-titulo{font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin:24px 0 12px}
+.btn-respaldo{width:100%;padding:15px;border-radius:12px;border:1px solid var(--surface2);background:var(--surface);color:var(--text);font-size:15px;font-weight:600;cursor:pointer;margin-bottom:12px;display:flex;justify-content:center;align-items:center;gap:10px}
+.btn-respaldo.export{border-color:rgba(57,255,20,.3);color:var(--green)}
+.btn-respaldo.import{border-color:rgba(176,38,255,.3);color:var(--purple)}
+.btn-respaldo.drive{border-color:rgba(0,180,255,.35);color:#00B4FF}
+.btn-respaldo.drive.connected{border-color:rgba(57,255,20,.4);color:var(--green)}
+.btn-respaldo.danger{border-color:rgba(255,30,60,.4);color:var(--red)}
+.file-input{display:none}
+.drive-state{font-size:12px;color:var(--muted);margin:-4px 0 12px}
+.drive-list{width:100%;background:var(--surface);border:1px solid #222;border-radius:12px;padding:8px;margin-bottom:12px;display:none}
+.drive-list.show{display:block}
+.drive-fila{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 6px;border-bottom:1px solid #222;font-size:12px}
+.drive-fila:last-child{border-bottom:none}
+.drive-fila .df-nombre{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ddd}
+.drive-fila .df-fecha{color:var(--muted);font-size:11px}
+.drive-fila button{padding:5px 8px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;border:none}
+.df-rest{background:rgba(57,255,20,.15);color:var(--green)}
+.df-del{background:rgba(255,30,60,.15);color:var(--red)}
+
+/* Pantalla de bloqueo / bienvenida */
+#lockScreen{position:fixed;inset:0;background:var(--bg);z-index:500;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;overflow-y:auto}
+#lockScreen.hidden{display:none}
+.lock-logo{font-size:30px;font-weight:900;letter-spacing:3px;margin-bottom:8px;background:linear-gradient(90deg,var(--red),var(--purple),var(--green));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lock-sub{font-size:13px;color:var(--muted);margin-bottom:24px;text-align:center;max-width:340px;line-height:1.5}
+.lock-box{width:100%;max-width:380px;background:var(--surface);border:1px solid #222;border-radius:18px;padding:22px 20px}
+.lock-box h2{margin:0 0 14px;font-size:16px;text-align:center}
+.lock-box input{font-size:16px;text-align:center;letter-spacing:1px}
+.lock-btn{width:100%;margin-top:14px;padding:15px;border-radius:12px;border:none;background:linear-gradient(135deg,var(--red),var(--purple));color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+.lock-btn.secondary{background:var(--surface2);border:1px solid #333;color:var(--text);font-size:14px;padding:12px;margin-top:8px}
+.lock-msg{font-size:12px;color:var(--red);text-align:center;margin-top:10px;min-height:16px}
+.key-view{font-family:monospace;font-size:15px;background:var(--surface2);border:1px solid var(--purple);border-radius:10px;padding:12px;text-align:center;word-break:break-all;letter-spacing:1px;color:var(--green);margin-bottom:10px}
+.warn-box{background:rgba(255,30,60,.1);border:1px solid rgba(255,30,60,.4);border-radius:10px;padding:10px;font-size:12px;color:#ffb0b8;line-height:1.5;margin-bottom:12px}
+.check-row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin:10px 0}
+.check-row input{width:auto;padding:0;margin:0;accent-color:var(--purple)}
+
+/* Toast */
+.toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--surface2);border:1px solid var(--purple);color:var(--text);padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;transition:all .3s;z-index:300;pointer-events:none;max-width:90%;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<div id="lockScreen">
+  <div class="lock-logo">MI BÓVEDA</div>
+  <div class="lock-sub" id="lockSub"></div>
+  <div class="lock-box" id="lockBox"></div>
+</div>
+
+<header>
+  <h1>Mi Bóveda</h1>
+  <span style="font-size:12px;color:var(--muted)" id="hoy"></span>
+</header>
+
+<div id="vista-lista" class="vista active">
+  <div class="buscador"><input id="buscar" placeholder="Buscar servicio o usuario..." oninput="render()"></div>
+  <div class="filtros" id="filtros"></div>
+  <div class="resumen">
+    <div class="card pur"><div class="lbl">Cuentas</div><div class="val" id="totCuentas">0</div></div>
+    <div class="card grn"><div class="lbl">Categorías</div><div class="val" id="totCats">0</div></div>
+  </div>
+  <div class="lista" id="lista"></div>
+</div>
+
+<div id="vista-info" class="vista">
+  <div class="info-container">
+    <div class="logo-texto">MI BÓVEDA</div>
+    <div class="version">v1.1</div>
+    <div class="creditos-box"><p>Creado por</p><strong>LITTLEPUNK & DEEPSEEK</strong></div>
+    <div class="fecha-creacion" id="fechaCreacion"></div>
+
+    <div class="seccion-titulo" style="margin:0 0 12px 0;align-self:flex-start;text-align:left">Seguridad</div>
+    <button class="btn-respaldo danger" onclick="bloquearAhora()">🔒 Bloquear ahora</button>
+    <button class="btn-respaldo import" onclick="generarNuevaMaestra()">🎲 Generar nueva contraseña maestra</button>
+    <div class="drive-state" style="margin:0 0 12px 0">Bloqueo por inactividad: <b id="inactLabel" style="color:var(--text)">2 min</b></div>
+    <button class="btn-respaldo" onclick="ciclarInactividad()">⏱️ Cambiar tiempo de bloqueo</button>
+
+    <div class="seccion-titulo" style="margin:0 0 12px 0;align-self:flex-start;text-align:left">Google Drive</div>
+    <button class="btn-respaldo drive" id="btnDriveLogin" onclick="driveLogin()">☁️ Conectar con Google Drive</button>
+    <div class="drive-state" id="driveState">No conectado</div>
+    <button class="btn-respaldo export" id="btnDriveUp" onclick="driveSubir()" style="display:none">⬆️ Subir copia cifrada a Drive</button>
+    <button class="btn-respaldo import" id="btnDriveList" onclick="driveListar()" style="display:none">📂 Ver copias en Drive</button>
+    <div class="drive-list" id="driveList"></div>
+
+    <div class="seccion-titulo" style="margin:0 0 12px 0;align-self:flex-start;text-align:left">Copia local</div>
+    <button class="btn-respaldo export" onclick="exportarDatos()">⬇️ Exportar copia cifrada (local)</button>
+    <button class="btn-respaldo import" onclick="document.getElementById('fileInput').click()">⬆️ Importar copia cifrada (local)</button>
+    <input type="file" id="fileInput" class="file-input" accept=".json" onchange="importarDatos(event)">
+  </div>
+</div>
+
+<button class="fab" id="btnFab" onclick="abrirModal()">+</button>
+
+<div class="bottom-nav">
+  <button class="nav-btn active" id="btnNavLista" onclick="cambiarVista('lista')"><span class="icon">🔐</span> Cuentas</button>
+  <button class="nav-btn" id="btnNavInfo" onclick="cambiarVista('info')"><span class="icon">⚙️</span> Info</button>
+</div>
+
+<div class="modal" id="modal">
+  <div class="sheet">
+    <h2 id="tituloModal">Nueva cuenta</h2>
+    <label>Servicio / Nombre</label>
+    <input type="text" id="servicio" placeholder="Ej: Gmail personal, Banco Nación...">
+    <label>Categoría</label>
+    <select id="categoria"></select>
+    <label>Usuario / Email</label>
+    <input type="text" id="usuario" placeholder="Ej: tucorreo@gmail.com">
+    <label>Contraseña</label>
+    <div class="pass-row">
+      <input type="text" id="password" placeholder="Tu contraseña o generá una nueva">
+      <button class="btn-mini" onclick="generarEnForm()">🎲</button>
+    </div>
+    <label>Notas (opcional)</label>
+    <textarea id="notas" placeholder="Preguntas de seguridad, códigos de respaldo, etc."></textarea>
+    <label>URL (opcional)</label>
+    <input type="text" id="url" placeholder="Ej: https://mail.google.com">
+    <button class="guardar" onclick="guardar()">Guardar</button>
+    <button class="cancelar" onclick="cerrarModal()">Cancelar</button>
+  </div>
+</div>
+
+<div class="modal" id="modalView">
+  <div class="view-sheet" id="viewSheet"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const CATS = ["Correo","Redes","Bancos","Tarjetas","WiFi","Juegos","Trabajo","Otras"];
+const GOOGLE_CLIENT_ID = "501112441338-8m0jqjp3uffggogl24t01v3p0tdvqt6o.apps.googleusercontent.com";
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+const INACT_OPTS = [60, 120, 300, 0];
+const INACT_LABELS = ["1 min","2 min","5 min","Nunca"];
+
+let cuentas = [];
+let categoriaFiltro = "todas";
+let editandoId = null, viendoId = null;
+let claveAES = null;
+let inactIdx = parseInt(localStorage.getItem("boveda_inact") ?? "1", 10);
+if(isNaN(inactIdx) || inactIdx < 0 || inactIdx > 3) inactIdx = 1;
+let inactTimer = null;
+let passVisibleId = null;
+
+let fechaCreacionApp = localStorage.getItem("boveda_fecha");
+if(!fechaCreacionApp){
+  fechaCreacionApp = new Date().toLocaleString("es-AR",{dateStyle:'long',timeStyle:'short'});
+  localStorage.setItem("boveda_fecha", fechaCreacionApp);
+}
+
+/* ===== UTILIDADES ===== */
+function toast(msg){
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(window._toastT);
+  window._toastT = setTimeout(()=>t.classList.remove("show"), 2200);
+}
+function b64(buf){
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  bytes.forEach(b => bin += String.fromCharCode(b));
+  return btoa(bin);
+}
+function unb64(str){
+  const bin = atob(str);
+  const bytes = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+async function derivarClave(pass, salt){
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name:"PBKDF2", salt, iterations: 150000, hash: "SHA-256" },
+    keyMaterial,
+    { name:"AES-GCM", length:256 },
+    false,
+    ["encrypt","decrypt"]
+  );
+}
+async function cifrarTexto(texto, key){
+  const enc = new TextEncoder();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, enc.encode(texto));
+  return { iv: b64(iv), ct: b64(ct) };
+}
+async function descifrarTexto(obj, key){
+  const iv = unb64(obj.iv);
+  const ct = unb64(obj.ct);
+  const pt = await crypto.subtle.decrypt({name:"AES-GCM", iv}, key, ct);
+  return new TextDecoder().decode(pt);
+}
+
+/* ===== GENERADOR DE CONTRASEÑAS ===== */
+function generarPassword(len=18){
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*_-+=";
+  let out = "";
+  const arr = new Uint32Array(len);
+  crypto.getRandomValues(arr);
+  for(let i=0;i<len;i++) out += chars[arr[i] % chars.length];
+  return out;
+}
+
+/* ===== PORTAPAPELES CON AUTO-BORRADO ===== */
+async function copiarConBorrado(texto, segundos=15){
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch(e){
+    const ta = document.createElement("textarea");
+    ta.value = texto; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); document.body.removeChild(ta);
+  }
+  toast(`Copiado. Se borra en ${segundos}s`);
+  setTimeout(async ()=>{
+    try {
+      const actual = await navigator.clipboard.readText();
+      if(actual === texto) await navigator.clipboard.writeText("");
+    } catch(e){}
+  }, segundos * 1000);
+}
+
+/* ===== DESCARGA DE .TXT ===== */
+function exportarLlaveTxt(pass){
+  const contenido =
+`========================================
+   MI BÓVEDA - CONTRASEÑA MAESTRA
+========================================
+
+Contraseña maestra: ${pass}
+
+IMPORTANTE:
+- Guardá este archivo en un lugar seguro (ej: tu Google Drive personal).
+- No lo subas a GitHub ni lo compartas.
+- Si perdés esta contraseña y el archivo, no se pueden recuperar las cuentas.
+- Generado el ${new Date().toLocaleString("es-AR")}
+========================================
+`;
+  const blob = new Blob([contenido], {type:"text/plain;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "mi_llave_maestra.txt";
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  toast("Archivo .txt descargado");
+}
+
+/* ===== ESTADO DE BÓVEDA ===== */
+function getVaultObj(){ return JSON.parse(localStorage.getItem("boveda_vault") || "null"); }
+function setVaultObj(obj){ localStorage.setItem("boveda_vault", JSON.stringify(obj)); }
+
+/* ===== PANTALLA DE BLOQUEO ===== */
+function mostrarLock(){
+  const vault = getVaultObj();
+  const lock = document.getElementById("lockScreen");
+  const box = document.getElementById("lockBox");
+  const sub = document.getElementById("lockSub");
+  lock.classList.remove("hidden");
+
+  if(!vault){
+    // PRIMER ARRANQUE: generar llave maestra automática
+    const nueva = generarPassword(24);
+    window._nuevaMaestraSetup = nueva;
+    sub.textContent = "Se generó tu contraseña maestra automática. Guardala antes de continuar.";
+    box.innerHTML = `
+      <h2>Tu contraseña maestra</h2>
+      <div class="key-view">${nueva}</div>
+      <div class="warn-box">
+        ⚠️ Guardá esta contraseña AHORA. No se vuelve a mostrar.<br>
+        Si la perdés, no podrás recuperar tus cuentas.
+      </div>
+      <button class="lock-btn" onclick="copiarMaestraSetup()">📋 Copiar (se borra en 15s)</button>
+      <button class="lock-btn secondary" onclick="exportarSetup()">⬇️ Exportar .txt al celular</button>
+      <label class="check-row"><input type="checkbox" id="chkGuardada" onchange="toggleSetupBtn()"> Ya guardé mi contraseña en un lugar seguro</label>
+      <button class="lock-btn" id="btnCrearSetup" onclick="confirmarSetup()" disabled style="opacity:.4">Entrar a la bóveda</button>
+      <div class="lock-msg" id="lockMsg"></div>
+    `;
+    return;
+  }
+
+  // DESBLOQUEO NORMAL
+  sub.textContent = "Ingresá tu contraseña maestra para ver tus cuentas.";
+  box.innerHTML = `
+    <h2>Desbloquear bóveda</h2>
+    <input type="password" id="masterPass" placeholder="Contraseña maestra" autocomplete="off">
+    <button class="lock-btn" onclick="intentarDesbloquear()">Desbloquear</button>
+    <div class="lock-msg" id="lockMsg"></div>
+  `;
+  setTimeout(()=>{ const el=document.getElementById("masterPass"); if(el) el.focus(); }, 200);
+}
+function toggleSetupBtn(){
+  const chk = document.getElementById("chkGuardada");
+  const btn = document.getElementById("btnCrearSetup");
+  if(chk && btn){
+    btn.disabled = !chk.checked;
+    btn.style.opacity = chk.checked ? "1" : ".4";
+  }
+}
+function copiarMaestraSetup(){
+  if(window._nuevaMaestraSetup) copiarConBorrado(window._nuevaMaestraSetup, 15);
+}
+function exportarSetup(){
+  if(window._nuevaMaestraSetup) exportarLlaveTxt(window._nuevaMaestraSetup);
+}
+async function confirmarSetup(){
+  const pass = window._nuevaMaestraSetup;
+  if(!pass) return;
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await derivarClave(pass, salt);
+  const test = await cifrarTexto("ok", key);
+  setVaultObj({ salt: b64(salt), test, data: null });
+  claveAES = key;
+  cuentas = [];
+  await guardarCifrado();
+  window._nuevaMaestraSetup = null;
+  ocultarLock();
+  render();
+  reiniciarInactividad();
+}
+async function intentarDesbloquear(){
+  const p = document.getElementById("masterPass").value;
+  const msg = document.getElementById("lockMsg");
+  msg.textContent = "";
+  if(!p){ msg.textContent = "Ingresá tu contraseña maestra."; return; }
+  try {
+    const vault = getVaultObj();
+    const salt = unb64(vault.salt);
+    const key = await derivarClave(p, salt);
+    const test = await descifrarTexto(vault.test, key);
+    if(test !== "ok") throw new Error("bad");
+    claveAES = key;
+    if(vault.data){
+      const json = await descifrarTexto(vault.data, key);
+      cuentas = JSON.parse(json);
+    } else cuentas = [];
+    ocultarLock();
+    render();
+    reiniciarInactividad();
+  } catch(e){
+    msg.textContent = "Contraseña incorrecta.";
+  }
+}
+function ocultarLock(){ document.getElementById("lockScreen").classList.add("hidden"); }
+
+async function guardarCifrado(){
+  const vault = getVaultObj();
+  if(!vault || !claveAES) return;
+  const json = JSON.stringify(cuentas);
+  vault.data = await cifrarTexto(json, claveAES);
+  setVaultObj(vault);
+}
+
+/* ===== BLOQUEO POR INACTIVIDAD ===== */
+function reiniciarInactividad(){
+  clearTimeout(inactTimer);
+  const seg = INACT_OPTS[inactIdx];
+  if(seg === 0) return;
+  inactTimer = setTimeout(()=>{ bloquearAhora(); }, seg * 1000);
+}
+["click","touchstart","keydown","input","scroll"].forEach(ev=>{
+  document.addEventListener(ev, ()=>{
+    if(document.getElementById("lockScreen").classList.contains("hidden")) reiniciarInactividad();
+  }, {passive:true});
+});
+function bloquearAhora(){
+  claveAES = null;
+  cuentas = [];
+  passVisibleId = null;
+  document.getElementById("modal").classList.remove("show");
+  document.getElementById("modalView").classList.remove("show");
+  mostrarLock();
+}
+function ciclarInactividad(){
+  inactIdx = (inactIdx + 1) % INACT_OPTS.length;
+  localStorage.setItem("boveda_inact", String(inactIdx));
+  document.getElementById("inactLabel").textContent = INACT_LABELS[inactIdx];
+  toast("Bloqueo por inactividad: " + INACT_LABELS[inactIdx]);
+  reiniciarInactividad();
+}
+
+/* ===== GENERAR NUEVA CONTRASEÑA MAESTRA ===== */
+async function generarNuevaMaestra(){
+  const actual = prompt("Ingresá tu contraseña maestra ACTUAL para confirmar:");
+  if(actual === null) return;
+  if(!actual){ alert("Contraseña requerida."); return; }
+  try {
+    const vault = getVaultObj();
+    const saltViejo = unb64(vault.salt);
+    const keyVieja = await derivarClave(actual, saltViejo);
+    const test = await descifrarTexto(vault.test, keyVieja);
+    if(test !== "ok") throw new Error("bad");
+
+    const nueva = generarPassword(24);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const keyNueva = await derivarClave(nueva, salt);
+    const testNuevo = await cifrarTexto("ok", keyNueva);
+    const json = JSON.stringify(cuentas);
+    const dataNueva = await cifrarTexto(json, keyNueva);
+    setVaultObj({ salt: b64(salt), test: testNuevo, data: dataNueva });
+    claveAES = keyNueva;
+
+    // Mostrar cartel con la nueva contraseña
+    const lock = document.getElementById("lockScreen");
+    const box = document.getElementById("lockBox");
+    const sub = document.getElementById("lockSub");
+    lock.classList.remove("hidden");
+    sub.textContent = "Has reemplazado tu contraseña con éxito.";
+    box.innerHTML = `
+      <h2>✅ Nueva contraseña maestra</h2>
+      <div class="key-view">${nueva}</div>
+      <div class="warn-box">
+        Ya podés <b>eliminar la contraseña anterior</b>.<br>
+        Guardá esta nueva AHORA. No se vuelve a mostrar.
+      </div>
+      <button class="lock-btn" onclick="copiarNuevaMaestra('${nueva}')">📋 Copiar (se borra en 15s)</button>
+      <button class="lock-btn secondary" onclick="exportarNuevaMaestra('${nueva}')">⬇️ Exportar .txt al celular</button>
+      <label class="check-row"><input type="checkbox" id="chkNuevaGuardada" onchange="toggleNuevaBtn()"> Ya guardé la nueva contraseña</label>
+      <button class="lock-btn" id="btnEntrarNueva" onclick="volverABoveda()" disabled style="opacity:.4">Entrar a la bóveda</button>
+    `;
+    window._nuevaMaestraSetup = nueva;
+  } catch(e){
+    alert("Contraseña actual incorrecta.");
+  }
+}
+function copiarNuevaMaestra(p){ copiarConBorrado(p, 15); }
+function exportarNuevaMaestra(p){ exportarLlaveTxt(p); }
+function toggleNuevaBtn(){
+  const chk = document.getElementById("chkNuevaGuardada");
+  const btn = document.getElementById("btnEntrarNueva");
+  if(chk && btn){
+    btn.disabled = !chk.checked;
+    btn.style.opacity = chk.checked ? "1" : ".4";
+  }
+}
+function volverABoveda(){
+  window._nuevaMaestraSetup = null;
+  ocultarLock();
+  render();
+  reiniciarInactividad();
+}
+
+/* ===== VISTAS ===== */
+function cambiarVista(v){
+  document.querySelectorAll(".vista").forEach(el=>el.classList.remove("active"));
+  document.querySelectorAll(".nav-btn").forEach(el=>el.classList.remove("active"));
+  document.getElementById("vista-"+v).classList.add("active");
+  document.getElementById("btnNav"+(v==="lista"?"Lista":"Info")).classList.add("active");
+  document.getElementById("btnFab").style.display = v==="lista" ? "flex" : "none";
+  if(v==="info"){
+    document.getElementById("fechaCreacion").innerHTML = `📅 Creada el<br><strong style="color:var(--text)">${fechaCreacionApp}</strong>`;
+    document.getElementById("inactLabel").textContent = INACT_LABELS[inactIdx];
+  }
+  reiniciarInactividad();
+}
+
+/* ===== FILTROS Y LISTA ===== */
+function renderFiltros(){
+  const cont = document.getElementById("filtros");
+  cont.innerHTML = ["todas",...CATS].map(c =>
+    `<button class="${categoriaFiltro===c?'active':''}" onclick="setFiltro('${c}')">${c==="todas"?"Todas":c}</button>`
+  ).join("");
+}
+function setFiltro(c){ categoriaFiltro = c; renderFiltros(); render(); }
+function catClass(cat){
+  return {"Correo":"correo","Redes":"redes","Bancos":"bancos","Tarjetas":"tarjetas","WiFi":"wifi","Juegos":"juegos","Trabajo":"trabajo"}[cat] || "otras";
+}
+function escapeHtml(s){
+  return (s||"").replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function render(){
+  const q = (document.getElementById("buscar").value || "").toLowerCase();
+  const filtradas = cuentas.filter(c => {
+    if(categoriaFiltro !== "todas" && c.categoria !== categoriaFiltro) return false;
+    if(q && !((c.servicio||"")+" "+(c.usuario||"")+" "+(c.notas||"")+" "+(c.url||"")).toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((a,b) => (a.servicio||"").localeCompare(b.servicio||""));
+
+  document.getElementById("totCuentas").textContent = cuentas.length;
+  document.getElementById("totCats").textContent = new Set(cuentas.map(c=>c.categoria)).size;
+
+  const lista = document.getElementById("lista");
+  if(filtradas.length === 0){
+    lista.innerHTML = '<div class="vacio">No hay cuentas guardadas.<br>Tocá el <b style="color:var(--red)">+</b> para agregar una.</div>';
+    return;
+  }
+  lista.innerHTML = filtradas.map(c => `
+    <div class="item ${catClass(c.categoria)}" onclick="verCuenta('${c.id}')">
+      <div class="info">
+        <div class="nom">${escapeHtml(c.servicio)}</div>
+        <div class="sub">${escapeHtml(c.usuario||"")} · ${escapeHtml(c.categoria)}</div>
+      </div>
+      <div class="pass-mask">••••••••</div>
+      <button class="del" onclick="event.stopPropagation();borrar('${c.id}')">×</button>
+    </div>
+  `).join("");
+}
+
+/* ===== MODAL EDITAR / NUEVO ===== */
+function abrirModal(id = null){
+  editandoId = id;
+  const modal = document.getElementById("modal");
+  const catSel = document.getElementById("categoria");
+  catSel.innerHTML = CATS.map(c=>`<option>${c}</option>`).join("");
+  if(id){
+    const c = cuentas.find(x=>x.id===id);
+    document.getElementById("tituloModal").textContent = "Editar cuenta";
+    document.getElementById("servicio").value = c.servicio || "";
+    catSel.value = c.categoria || "Otras";
+    document.getElementById("usuario").value = c.usuario || "";
+    document.getElementById("password").value = c.password || "";
+    document.getElementById("notas").value = c.notas || "";
+    document.getElementById("url").value = c.url || "";
+  } else {
+    document.getElementById("tituloModal").textContent = "Nueva cuenta";
+    document.getElementById("servicio").value = "";
+    catSel.value = "Correo";
+    document.getElementById("usuario").value = "";
+    document.getElementById("password").value = "";
+    document.getElementById("notas").value = "";
+    document.getElementById("url").value = "";
+  }
+  modal.classList.add("show");
+}
+function cerrarModal(){ document.getElementById("modal").classList.remove("show"); editandoId = null; }
+function generarEnForm(){
+  document.getElementById("password").value = generarPassword(18);
+  toast("Contraseña generada");
+}
+async function guardar(){
+  const servicio = document.getElementById("servicio").value.trim();
+  if(!servicio){ alert("Poné un nombre/servicio"); return; }
+  const datos = {
+    servicio,
+    categoria: document.getElementById("categoria").value,
+    usuario: document.getElementById("usuario").value.trim(),
+    password: document.getElementById("password").value,
+    notas: document.getElementById("notas").value.trim(),
+    url: document.getElementById("url").value.trim()
+  };
+  if(editandoId){
+    const i = cuentas.findIndex(x=>x.id===editandoId);
+    cuentas[i] = {...cuentas[i], ...datos};
+  } else {
+    cuentas.push({ id: Date.now()+"-"+Math.random().toString(36).slice(2,8), ...datos });
+  }
+  await guardarCifrado();
+  cerrarModal();
+  render();
+}
+function borrar(id){
+  if(!confirm("¿Borrar esta cuenta?")) return;
+  cuentas = cuentas.filter(x=>x.id!==id);
+  guardarCifrado().then(()=>render());
+}
+
+/* ===== FICHA ===== */
+function verCuenta(id){
+  viendoId = id; passVisibleId = null;
+  const c = cuentas.find(x=>x.id===id);
+  if(!c) return;
+  const pass = c.password || "";
+  const masked = "•".repeat(Math.min(Math.max(pass.length, 8), 18));
+  document.getElementById("viewSheet").innerHTML = `
+    <div class="view-header">
+      <div>
+        <h2 class="view-title">${escapeHtml(c.servicio)}</h2>
+        <div class="view-sub">${escapeHtml(c.usuario||"—")}</div>
+        <span class="view-tag">${escapeHtml(c.categoria)}</span>
+      </div>
+      <button class="del" onclick="cerrarView()">×</button>
+    </div>
+    <div class="view-section">
+      <h3>Contraseña</h3>
+      <div class="view-row" style="flex-direction:column;align-items:stretch;gap:8px">
+        <div class="view-pass hidden" id="passText" style="text-align:center">${masked}</div>
+        <div class="view-btns">
+          <button class="btn-show" onclick="togglePass('${c.id}')">👁️ Mostrar</button>
+          <button class="btn-copy" onclick="copiarPass('${c.id}')">📋 Copiar</button>
+          <button class="btn-gen" onclick="generarEnVista('${c.id}')">🎲 Generar nueva</button>
+        </div>
+      </div>
+    </div>
+    ${c.notas ? `<div class="view-section"><h3>Notas</h3><div class="view-notas">${escapeHtml(c.notas)}</div></div>` : ""}
+    ${c.url ? `<div class="view-section"><h3>URL</h3><div class="view-row"><span class="v" style="text-align:left">${escapeHtml(c.url)}</span></div></div>` : ""}
+    <div class="view-botones">
+      <button class="btn-editar" onclick="editarDesdeView()">✏️ Editar</button>
+      <button class="btn-borrar" onclick="borrarDesdeView()">🗑️ Borrar</button>
+    </div>
+    <button class="btn-cerrar-view" onclick="cerrarView()">Cerrar</button>
+  `;
+  document.getElementById("modalView").classList.add("show");
+}
+function cerrarView(){ document.getElementById("modalView").classList.remove("show"); viendoId = null; passVisibleId = null; }
+function editarDesdeView(){ const id = viendoId; cerrarView(); abrirModal(id); }
+function borrarDesdeView(){ const id = viendoId; cerrarView(); borrar(id); }
+
+function togglePass(id){
+  const c = cuentas.find(x=>x.id===id); if(!c) return;
+  const el = document.getElementById("passText");
+  const btn = event.target;
+  if(passVisibleId === id){
+    passVisibleId = null;
+    el.classList.add("hidden");
+    el.textContent = "•".repeat(Math.min(Math.max((c.password||"").length, 8), 18));
+    btn.textContent = "👁️ Mostrar";
+  } else {
+    passVisibleId = id;
+    el.classList.remove("hidden");
+    el.textContent = c.password || "(vacía)";
+    btn.textContent = "🙈 Ocultar";
+  }
+}
+function copiarPass(id){
+  const c = cuentas.find(x=>x.id===id);
+  if(!c || !c.password) return;
+  copiarConBorrado(c.password, 20);
+}
+async function generarEnVista(id){
+  if(!confirm("¿Generar una contraseña nueva y reemplazar la actual?")) return;
+  const c = cuentas.find(x=>x.id===id); if(!c) return;
+  c.password = generarPassword(18);
+  await guardarCifrado();
+  passVisibleId = id;
+  const el = document.getElementById("passText");
+  if(el){ el.classList.remove("hidden"); el.textContent = c.password; }
+  toast("Contraseña nueva generada");
+}
+
+/* ===== EXPORT / IMPORT LOCAL ===== */
+function exportarDatos(){
+  const vault = getVaultObj();
+  if(!vault || !vault.data){ alert("No hay datos para exportar."); return; }
+  const blob = new Blob([JSON.stringify(vault, null, 2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `mi_boveda_backup_${new Date().toISOString().slice(0,10)}.json`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+function importarDatos(e){
+  const file = e.target.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const d = JSON.parse(ev.target.result);
+      if(!d || !d.salt || !d.test){ alert("Archivo inválido."); return; }
+      if(!confirm("Esto reemplazará tu bóveda actual. ¿Seguro?")) return;
+      setVaultObj(d);
+      claveAES = null; cuentas = [];
+      alert("Copia cargada. Ingresá tu contraseña maestra para desbloquearla.");
+      mostrarLock();
+    } catch(err){ alert("Error al leer el archivo."); }
+    e.target.value = "";
+  };
+  reader.readAsText(file);
+}
+
+/* ===== GOOGLE DRIVE ===== */
+let tokenDrive = null, tokenExp = 0, tokenClient = null;
+window.addEventListener("load", ()=>{
+  setTimeout(()=>{
+    try {
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: DRIVE_SCOPE,
+        callback: (resp)=>{
+          if(resp.error){ document.getElementById("driveState").textContent = "Error al conectar"; return; }
+          tokenDrive = resp.access_token;
+          tokenExp = Date.now() + ((resp.expires_in||3600)*1000) - 60000;
+          document.getElementById("driveState").textContent = "Conectado a Google Drive ✅";
+          document.getElementById("btnDriveLogin").textContent = "✅ Conectado";
+          document.getElementById("btnDriveLogin").classList.add("connected");
+          document.getElementById("btnDriveUp").style.display = "flex";
+          document.getElementById("btnDriveList").style.display = "flex";
+        }
+      });
+    } catch(e){}
+  }, 800);
+});
+function driveLogin(){
+  if(!tokenClient){ alert("Cargando Google... esperá un segundo y volvé a tocar."); return; }
+  tokenClient.requestAccessToken({prompt: tokenExp > Date.now() ? "" : "consent"});
+}
+function driveFetch(url, opts={}){
+  if(!tokenDrive || Date.now() > tokenExp) throw new Error("Token vencido");
+  opts.headers = opts.headers || {};
+  opts.headers["Authorization"] = "Bearer " + tokenDrive;
+  return fetch(url, opts);
+}
+async function getOrCreateFolder(){
+  const q = encodeURIComponent("name='Mi Bóveda Backups' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+  const r = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`);
+  const j = await r.json();
+  if(j.files && j.files.length) return j.files[0].id;
+  const cr = await driveFetch("https://www.googleapis.com/drive/v3/files", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({ name:"Mi Bóveda Backups", mimeType:"application/vnd.google-apps.folder" })
+  });
+  const cj = await cr.json();
+  return cj.id;
+}
+async function driveSubir(){
+  if(!tokenDrive){ alert("Primero conectá con Drive."); return; }
+  const vault = getVaultObj();
+  if(!vault || !vault.data){ alert("No hay datos para subir."); return; }
+  try {
+    const folderId = await getOrCreateFolder();
+    const data = JSON.stringify(vault);
+    const nombre = `mi_boveda_backup_${new Date().toISOString().slice(0,10)}_${Date.now()}.json`;
+    const boundary = "-------boveda" + Date.now();
+    const metadata = { name: nombre, parents:[folderId], mimeType:"application/json" };
+    const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${data}\r\n--${boundary}--`;
+    const r = await driveFetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", {
+      method:"POST", headers:{"Content-Type":"multipart/related; boundary="+boundary}, body
+    });
+    if(!r.ok) throw new Error("Error subiendo");
+    toast("¡Copia cifrada subida a Drive!");
+  } catch(e){ alert("Error al subir: " + e.message); }
+}
+async function driveListar(){
+  if(!tokenDrive){ alert("Primero conectá con Drive."); return; }
+  try {
+    const folderId = await getOrCreateFolder();
+    const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
+    const r = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=createdTime desc&fields=files(id,name,createdTime,size)`);
+    const j = await r.json();
+    const cont = document.getElementById("driveList");
+    if(!j.files || j.files.length === 0){
+      cont.innerHTML = '<div class="drive-fila"><span class="df-nombre">No hay copias en Drive.</span></div>';
+      cont.classList.add("show");
+      return;
+    }
+    cont.innerHTML = j.files.map(f=>{
+      const fecha = new Date(f.createdTime).toLocaleString("es-AR",{dateStyle:'short',timeStyle:'short'});
+      const size = f.size ? Math.round(f.size/1024)+" KB" : "";
+      return `<div class="drive-fila"><div style="flex:1;min-width:0"><div class="df-nombre">${f.name}</div><div class="df-fecha">${fecha} · ${size}</div></div><button class="df-rest" onclick="driveRestaurar('${f.id}')">Restaurar</button><button class="df-del" onclick="driveBorrar('${f.id}')">🗑️</button></div>`;
+    }).join("");
+    cont.classList.add("show");
+  } catch(e){ alert("Error al listar: " + e.message); }
+}
+async function driveRestaurar(id){
+  if(!confirm("¿Reemplazar tu bóveda actual con esta copia cifrada?")) return;
+  try {
+    const r = await driveFetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`);
+    const d = await r.json();
+    if(!d || !d.salt || !d.test){ alert("Archivo inválido."); return; }
+    setVaultObj(d);
+    claveAES = null; cuentas = [];
+    document.getElementById("driveList").classList.remove("show");
+    alert("Copia cargada. Ingresá tu contraseña maestra para desbloquearla.");
+    mostrarLock();
+  } catch(e){ alert("Error al restaurar: " + e.message); }
+}
+async function driveBorrar(id){
+  if(!confirm("¿Borrar esta copia de Drive?")) return;
+  try {
+    await driveFetch(`https://www.googleapis.com/drive/v3/files/${id}`, {method:"DELETE"});
+    driveListar();
+  } catch(e){ alert("Error al borrar: " + e.message); }
+}
+
+/* ===== INIT ===== */
+document.getElementById("hoy").textContent = new Date().toLocaleDateString("es-AR");
+renderFiltros();
+mostrarLock();
+</script>
+</body>
+</html>

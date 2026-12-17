@@ -158,7 +158,7 @@ textarea{resize:vertical;min-height:60px}
 <div id="vista-info" class="vista">
   <div class="info-container">
     <div class="logo-texto">MI BÓVEDA</div>
-    <div class="version">v1.8</div>
+    <div class="version">v1.9</div>
     <div class="creditos-box"><p>Creado por</p><strong>LITTLEPUNK & DEEPSEEK</strong></div>
     <div class="fecha-creacion" id="fechaCreacion"></div>
 
@@ -560,7 +560,6 @@ function ciclarInactividad(){
   reiniciarInactividad();
 }
 
-/* ===== MODAL PIN ===== */
 function abrirPinModal(titulo, subtitulo, callback, esSetup=false){
   pinCallback = callback;
   const box = document.getElementById("pinBox");
@@ -639,11 +638,10 @@ async function verificarPinInput(){
   if(cb) cb();
 }
 
-/* ===== HELPER: pedir PIN antes de una acción sensible ===== */
 function pedirPinParaAccion(titulo, subtitulo, accion){
   const hayPin = !!getPinGuardado();
   if(!hayPin){
-    abrirPinModal("Configurar PIN", "Creá un PIN de 4 a 8 dígitos para proteger la visualización y copia de contraseñas.", ()=>{
+    abrirPinModal("Configurar PIN", "Creá un PIN de 4 a 8 dígitos para proteger la visualización, edición y copia de contraseñas.", ()=>{
       accion();
     }, true);
   } else {
@@ -653,7 +651,6 @@ function pedirPinParaAccion(titulo, subtitulo, accion){
   }
 }
 
-/* ===== VER MAESTRA ===== */
 async function verMaestraActual(){
   pedirPinParaAccion("Ingresá tu PIN", "PIN para ver la contraseña maestra actual.", ()=>{
     mostrarMaestraEnLock();
@@ -805,49 +802,107 @@ function render(){
         <div class="sub">${escapeHtml(c.usuario||"")} · ${escapeHtml(c.categoria)}</div>
       </div>
       <div class="pass-mask">••••••••</div>
-      <button class="del" onclick="event.stopPropagation();borrar('${c.id}')">×</button>
+      <button class="del" onclick="event.stopPropagation();pedirBorrar('${c.id}')">×</button>
     </div>
   `).join("");
 }
+function pedirBorrar(id){
+  pedirPinParaAccion("Ingresá tu PIN", "PIN para borrar esta cuenta.", ()=>{
+    borrar(id);
+  });
+}
 
+/* ===== MODAL EDITAR / NUEVO ===== */
+/* En edición la contraseña arranca OCULTA y requiere PIN antes de abrir el editor */
 function abrirModal(id = null){
-  editandoId = id;
   const modal = document.getElementById("modal");
   const catSel = document.getElementById("categoria");
   catSel.innerHTML = CATS.map(c=>`<option>${c}</option>`).join("");
+
   if(id){
-    const c = cuentas.find(x=>x.id===id);
-    document.getElementById("tituloModal").textContent = "Editar cuenta";
-    document.getElementById("servicio").value = c.servicio || "";
-    catSel.value = c.categoria || "Otras";
-    document.getElementById("usuario").value = c.usuario || "";
-    document.getElementById("password").value = c.password || "";
-    document.getElementById("notas").value = c.notas || "";
-    document.getElementById("url").value = c.url || "";
+    // Pide PIN antes de abrir el editor de una cuenta existente
+    pedirPinParaAccion("Ingresá tu PIN", "PIN para editar esta cuenta.", ()=>{
+      mostrarFormularioEdicion(id);
+    });
   } else {
-    document.getElementById("tituloModal").textContent = "Nueva cuenta";
-    document.getElementById("servicio").value = "";
-    catSel.value = "Correo";
-    document.getElementById("usuario").value = "";
-    document.getElementById("password").value = "";
-    document.getElementById("notas").value = "";
-    document.getElementById("url").value = "";
+    mostrarFormularioNuevo();
   }
   modal.classList.add("show");
 }
-function cerrarModal(){ document.getElementById("modal").classList.remove("show"); editandoId = null; }
+function mostrarFormularioNuevo(){
+  editandoId = null;
+  document.getElementById("tituloModal").textContent = "Nueva cuenta";
+  document.getElementById("servicio").value = "";
+  document.getElementById("categoria").value = "Correo";
+  document.getElementById("usuario").value = "";
+  const passInput = document.getElementById("password");
+  passInput.type = "text";
+  passInput.value = "";
+  document.getElementById("notas").value = "";
+  document.getElementById("url").value = "";
+}
+function mostrarFormularioEdicion(id){
+  editandoId = id;
+  const c = cuentas.find(x=>x.id===id); if(!c) return;
+  document.getElementById("tituloModal").textContent = "Editar cuenta";
+  document.getElementById("servicio").value = c.servicio || "";
+  document.getElementById("categoria").value = c.categoria || "Otras";
+  document.getElementById("usuario").value = c.usuario || "";
+  const passInput = document.getElementById("password");
+  // Contraseña oculta por defecto en edición
+  passInput.type = "password";
+  passInput.value = c.password || "";
+  passInput.dataset.original = c.password || "";
+  document.getElementById("notas").value = c.notas || "";
+  document.getElementById("url").value = c.url || "";
+  // Ajustar botón de ojo
+  const eyeBtn = document.getElementById("btnEyePass");
+  if(eyeBtn) eyeBtn.textContent = "👁️";
+}
+function cerrarModal(){
+  document.getElementById("modal").classList.remove("show");
+  editandoId = null;
+  const passInput = document.getElementById("password");
+  passInput.type = "text";
+  passInput.dataset.original = "";
+}
+function toggleEyePass(){
+  const passInput = document.getElementById("password");
+  const eyeBtn = document.getElementById("btnEyePass");
+  if(passInput.type === "password"){
+    passInput.type = "text";
+    if(eyeBtn) eyeBtn.textContent = "🙈";
+  } else {
+    passInput.type = "password";
+    if(eyeBtn) eyeBtn.textContent = "👁️";
+  }
+}
 function generarEnForm(){
-  document.getElementById("password").value = generarPassword(18);
+  const passInput = document.getElementById("password");
+  passInput.type = "text";
+  passInput.value = generarPassword(18);
+  const eyeBtn = document.getElementById("btnEyePass");
+  if(eyeBtn) eyeBtn.textContent = "🙈";
   toast("Contraseña generada");
 }
 async function guardar(){
   const servicio = document.getElementById("servicio").value.trim();
   if(!servicio){ alert("Poné un nombre/servicio"); return; }
+  const passInput = document.getElementById("password");
+  let nuevaPass = passInput.value;
+
+  // En edición: si el campo quedó igual al original (o vacío con puntos), mantener la contraseña
+  if(editandoId){
+    const c = cuentas.find(x=>x.id===editandoId);
+    const original = passInput.dataset.original || (c && c.password) || "";
+    if(nuevaPass === original){ /* sin cambios */ }
+  }
+
   const datos = {
     servicio,
     categoria: document.getElementById("categoria").value,
     usuario: document.getElementById("usuario").value.trim(),
-    password: document.getElementById("password").value,
+    password: nuevaPass,
     notas: document.getElementById("notas").value.trim(),
     url: document.getElementById("url").value.trim()
   };
@@ -866,7 +921,7 @@ function borrar(id){
   guardarCifrado().then(()=>render());
 }
 
-/* ===== FICHA (con PIN para mostrar/copiar) ===== */
+/* ===== FICHA ===== */
 function verCuenta(id){
   viendoId = id; passVisibleId = null;
   const c = cuentas.find(x=>x.id===id); if(!c) return;
@@ -904,13 +959,15 @@ function verCuenta(id){
 }
 function cerrarView(){ document.getElementById("modalView").classList.remove("show"); viendoId = null; passVisibleId = null; }
 function editarDesdeView(){ const id = viendoId; cerrarView(); abrirModal(id); }
-function borrarDesdeView(){ const id = viendoId; cerrarView(); borrar(id); }
+function borrarDesdeView(){
+  const id = viendoId;
+  cerrarView();
+  pedirBorrar(id);
+}
 
-/* ==== MOSTRAR (pide PIN) ==== */
 function togglePass(id){
   const c = cuentas.find(x=>x.id===id); if(!c) return;
   if(passVisibleId === id){
-    // Ocultar no requiere PIN
     passVisibleId = null;
     const el = document.getElementById("passText");
     const btn = document.getElementById("btnMostrarPass");
@@ -926,14 +983,12 @@ function togglePass(id){
     if(btn) btn.textContent = "🙈 Ocultar";
   });
 }
-/* ==== COPIAR (pide PIN) ==== */
 function copiarPass(id){
   const c = cuentas.find(x=>x.id===id); if(!c || !c.password) return;
   pedirPinParaAccion("Ingresá tu PIN", "PIN para copiar la contraseña.", ()=>{
     copiarConBorrado(c.password, 20);
   });
 }
-/* ==== GENERAR NUEVA (pide PIN y confirmación) ==== */
 async function generarEnVista(id){
   const c = cuentas.find(x=>x.id===id); if(!c) return;
   pedirPinParaAccion("Ingresá tu PIN", "PIN para generar una contraseña nueva.", async ()=>{

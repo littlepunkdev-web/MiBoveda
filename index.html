@@ -120,6 +120,17 @@ textarea{resize:vertical;min-height:60px}
 
 .toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--surface2);border:1px solid var(--purple);color:var(--text);padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;transition:all .3s;z-index:300;pointer-events:none;max-width:90%;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* Modal PIN */
+.pin-modal{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:600;backdrop-filter:blur(4px);padding:20px}
+.pin-modal.show{display:flex}
+.pin-box{background:var(--surface);border:1px solid #222;border-top:2px solid var(--purple);border-radius:18px;padding:22px 20px;width:100%;max-width:360px;text-align:center}
+.pin-box h2{margin:0 0 8px;font-size:17px}
+.pin-box p{margin:0 0 14px;font-size:12px;color:var(--muted);line-height:1.4}
+.pin-box input{font-size:22px;text-align:center;letter-spacing:6px;font-family:monospace}
+.pin-msg{font-size:12px;color:var(--red);min-height:16px;margin-top:8px}
+.pin-btn{width:100%;margin-top:12px;padding:14px;border-radius:12px;border:none;background:linear-gradient(135deg,var(--red),var(--purple));color:#fff;font-size:15px;font-weight:700;cursor:pointer}
+.pin-btn.secondary{background:var(--surface2);border:1px solid #333;color:var(--text);font-size:13px;padding:11px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -148,13 +159,15 @@ textarea{resize:vertical;min-height:60px}
 <div id="vista-info" class="vista">
   <div class="info-container">
     <div class="logo-texto">MI BÓVEDA</div>
-    <div class="version">v1.3</div>
+    <div class="version">v1.5</div>
     <div class="creditos-box"><p>Creado por</p><strong>LITTLEPUNK & DEEPSEEK</strong></div>
     <div class="fecha-creacion" id="fechaCreacion"></div>
 
     <div class="seccion-titulo" style="margin:0 0 12px 0;align-self:flex-start;text-align:left">Seguridad</div>
     <button class="btn-respaldo danger" onclick="bloquearAhora()">🔒 Bloquear ahora</button>
     <button class="btn-respaldo" onclick="verMaestraActual()">👁️ Ver contraseña maestra actual</button>
+    <button class="btn-respaldo import" onclick="cambiarPin()">🔢 Cambiar PIN de visualización</button>
+    <button class="btn-respaldo" onclick="quitarPin()">🗑️ Quitar PIN</button>
     <button class="btn-respaldo import" onclick="generarNuevaMaestra()">🎲 Generar nueva contraseña maestra</button>
     <div class="drive-state" style="margin:0 0 12px 0">Bloqueo por inactividad: <b id="inactLabel" style="color:var(--text)">2 min</b></div>
     <button class="btn-respaldo" onclick="ciclarInactividad()">⏱️ Cambiar tiempo de bloqueo</button>
@@ -207,6 +220,11 @@ textarea{resize:vertical;min-height:60px}
   <div class="view-sheet" id="viewSheet"></div>
 </div>
 
+<!-- Modal PIN -->
+<div class="pin-modal" id="pinModal">
+  <div class="pin-box" id="pinBox"></div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -225,7 +243,12 @@ if(isNaN(inactIdx) || inactIdx < 0 || inactIdx > 3) inactIdx = 1;
 let inactTimer = null;
 let passVisibleId = null;
 let resetConfirmPendiente = false;
-let maestraActualGuardada = null; // solo en memoria durante la sesión para el botón "ver maestra"
+let maestraActualGuardada = null;
+
+/* Estado del PIN */
+let pinIntentos = 0;
+let pinBloqueadoHasta = 0;
+let pinCallback = null; // función a ejecutar tras PIN correcto
 
 let fechaCreacionApp = localStorage.getItem("boveda_fecha");
 if(!fechaCreacionApp){
@@ -324,7 +347,23 @@ IMPORTANTE:
 function getVaultObj(){ return JSON.parse(localStorage.getItem("boveda_vault") || "null"); }
 function setVaultObj(obj){ localStorage.setItem("boveda_vault", JSON.stringify(obj)); }
 
-/* ===== PANTALLA DE BLOQUEO ===== */
+/* ===== HASH DE PIN ===== */
+async function hashPin(pin, saltB64){
+  const enc = new TextEncoder();
+  const salt = saltB64 ? unb64(saltB64) : crypto.getRandomValues(new Uint8Array(16));
+  const keyMaterial = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name:"PBKDF2", salt, iterations: 100000, hash: "SHA-256" }, keyMaterial, 256);
+  return { salt: b64(salt), hash: b64(bits) };
+}
+async function verificarPin(pin, guardado){
+  if(!guardado || !guardado.salt || !guardado.hash) return false;
+  const r = await hashPin(pin, guardado.salt);
+  return r.hash === guardado.hash;
+}
+function getPinGuardado(){ return JSON.parse(localStorage.getItem("boveda_pin") || "null"); }
+function setPinGuardado(obj){ localStorage.setItem("boveda_pin", JSON.stringify(obj)); }
+
+/* ===== PANTALLA DE BIENVENIDA / BLOQUEO ===== */
 function mostrarLock(){
   const vault = getVaultObj();
   const lock = document.getElementById("lockScreen");
@@ -333,21 +372,11 @@ function mostrarLock(){
   lock.classList.remove("hidden");
 
   if(!vault){
-    const nueva = generarPassword(24);
-    window._nuevaMaestraSetup = nueva;
-    maestraActualGuardada = null;
-    sub.textContent = "Se generó tu contraseña maestra automática. Guardala antes de continuar.";
+    sub.textContent = "No hay una bóveda en este dispositivo. Podés crear una nueva o importar tu copia cifrada.";
     box.innerHTML = `
-      <h2>Tu contraseña maestra</h2>
-      <div class="key-view">${nueva}</div>
-      <div class="warn-box">
-        ⚠️ Guardá esta contraseña AHORA. No se vuelve a mostrar.<br>
-        Si la perdés, no podrás recuperar tus cuentas.
-      </div>
-      <button class="lock-btn" onclick="copiarMaestraSetup()">📋 Copiar (se borra en 15s)</button>
-      <button class="lock-btn secondary" onclick="exportarSetup()">⬇️ Exportar .txt al celular</button>
-      <label class="check-row"><input type="checkbox" id="chkGuardada" onchange="toggleSetupBtn()"> Ya guardé mi contraseña en un lugar seguro</label>
-      <button class="lock-btn" id="btnCrearSetup" onclick="confirmarSetup()" disabled style="opacity:.4">Entrar a la bóveda</button>
+      <h2>Bienvenido</h2>
+      <button class="lock-btn" onclick="crearBovedaNueva()">🆕 Crear bóveda nueva</button>
+      <button class="lock-btn secondary" onclick="mostrarImportarEnLock()">📂 Ya tengo una bóveda (importar copia)</button>
       <div class="lock-msg" id="lockMsg"></div>
     `;
     return;
@@ -362,6 +391,29 @@ function mostrarLock(){
     <div class="lock-msg" id="lockMsg"></div>
   `;
   setTimeout(()=>{ const el=document.getElementById("masterPass"); if(el) el.focus(); }, 200);
+}
+
+/* ===== CREAR BÓVEDA NUEVA ===== */
+function crearBovedaNueva(){
+  const nueva = generarPassword(24);
+  window._nuevaMaestraSetup = nueva;
+  maestraActualGuardada = null;
+  const box = document.getElementById("lockBox");
+  const sub = document.getElementById("lockSub");
+  sub.textContent = "Se generó tu contraseña maestra automática. Guardala antes de continuar.";
+  box.innerHTML = `
+    <h2>Tu contraseña maestra</h2>
+    <div class="key-view">${nueva}</div>
+    <div class="warn-box">
+      ⚠️ Guardá esta contraseña AHORA. No se vuelve a mostrar.<br>
+      Si la perdés, no podrás recuperar tus cuentas.
+    </div>
+    <button class="lock-btn" onclick="copiarMaestraSetup()">📋 Copiar (se borra en 15s)</button>
+    <button class="lock-btn secondary" onclick="exportarSetup()">⬇️ Exportar .txt al celular</button>
+    <label class="check-row"><input type="checkbox" id="chkGuardada" onchange="toggleSetupBtn()"> Ya guardé mi contraseña en un lugar seguro</label>
+    <button class="lock-btn" id="btnCrearSetup" onclick="confirmarSetup()" disabled style="opacity:.4">Entrar a la bóveda</button>
+    <div class="lock-msg" id="lockMsg"></div>
+  `;
 }
 function toggleSetupBtn(){
   const chk = document.getElementById("chkGuardada");
@@ -382,6 +434,39 @@ async function confirmarSetup(){
   window._nuevaMaestraSetup = null;
   ocultarLock(); render(); reiniciarInactividad();
 }
+
+/* ===== IMPORTAR EN LOCK ===== */
+function mostrarImportarEnLock(){
+  const box = document.getElementById("lockBox");
+  const sub = document.getElementById("lockSub");
+  sub.textContent = "Elegí el archivo .json cifrado de tu bóveda.";
+  box.innerHTML = `
+    <h2>Importar bóveda</h2>
+    <div class="warn-box">
+      El archivo debe ser una copia cifrada de Mi Bóveda (mi_boveda_backup_*.json).<br>
+      Después te va a pedir la contraseña maestra con la que se creó.
+    </div>
+    <input type="file" id="fileLockInput" accept=".json" onchange="procesarArchivoEnLock(event)" style="font-size:13px">
+    <button class="lock-btn secondary" onclick="mostrarLock()">Volver</button>
+  `;
+}
+function procesarArchivoEnLock(e){
+  const file = e.target.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const d = JSON.parse(ev.target.result);
+      if(!d || !d.salt || !d.test){ alert("Archivo inválido."); return; }
+      setVaultObj(d);
+      claveAES = null; cuentas = []; maestraActualGuardada = null;
+      alert("Copia cargada. Ingresá tu contraseña maestra para desbloquearla.");
+      mostrarLock();
+    } catch(err){ alert("Error al leer el archivo."); }
+  };
+  reader.readAsText(file);
+}
+
+/* ===== DESBLOQUEO ===== */
 async function intentarDesbloquear(){
   const p = document.getElementById("masterPass").value;
   const msg = document.getElementById("lockMsg");
@@ -405,7 +490,7 @@ async function intentarDesbloquear(){
   }
 }
 
-/* ===== REINICIO DE BÓVEDA ===== */
+/* ===== REINICIO ===== */
 function solicitarReinicio(){
   if(resetConfirmPendiente) return;
   resetConfirmPendiente = true;
@@ -457,6 +542,7 @@ function bloquearAhora(){
   claveAES = null; cuentas = []; passVisibleId = null; maestraActualGuardada = null;
   document.getElementById("modal").classList.remove("show");
   document.getElementById("modalView").classList.remove("show");
+  document.getElementById("pinModal").classList.remove("show");
   mostrarLock();
 }
 function ciclarInactividad(){
@@ -467,36 +553,151 @@ function ciclarInactividad(){
   reiniciarInactividad();
 }
 
-/* ===== VER MAESTRA ACTUAL ===== */
+/* ===== MODAL PIN ===== */
+function abrirPinModal(titulo, subtitulo, callback, esSetup=false){
+  pinCallback = callback;
+  const box = document.getElementById("pinBox");
+  const hayPin = !!getPinGuardado();
+  const restante = Math.ceil((pinBloqueadoHasta - Date.now())/1000);
+  if(restante > 0){
+    box.innerHTML = `
+      <h2>⛔ Bloqueado</h2>
+      <p>Demasiados intentos fallidos. Esperá <b>${restante}s</b> para volver a intentar.</p>
+      <button class="pin-btn secondary" onclick="cerrarPinModal()">Cerrar</button>
+    `;
+    document.getElementById("pinModal").classList.add("show");
+    return;
+  }
+  if(esSetup){
+    box.innerHTML = `
+      <h2>${titulo}</h2>
+      <p>${subtitulo}</p>
+      <input type="password" id="pinInput1" inputmode="numeric" maxlength="8" placeholder="PIN (4 a 8 dígitos)" autocomplete="off">
+      <input type="password" id="pinInput2" inputmode="numeric" maxlength="8" placeholder="Repetir PIN" autocomplete="off" style="margin-top:8px">
+      <div class="pin-msg" id="pinMsg"></div>
+      <button class="pin-btn" onclick="guardarPinNuevo()">Guardar PIN</button>
+      <button class="pin-btn secondary" onclick="cerrarPinModal()">Cancelar</button>
+    `;
+  } else {
+    box.innerHTML = `
+      <h2>${titulo}</h2>
+      <p>${subtitulo}</p>
+      <input type="password" id="pinInput1" inputmode="numeric" maxlength="8" placeholder="PIN" autocomplete="off">
+      <div class="pin-msg" id="pinMsg"></div>
+      <button class="pin-btn" onclick="verificarPinInput()">Confirmar</button>
+      <button class="pin-btn secondary" onclick="cerrarPinModal()">Cancelar</button>
+    `;
+  }
+  document.getElementById("pinModal").classList.add("show");
+  setTimeout(()=>{ const el=document.getElementById("pinInput1"); if(el) el.focus(); }, 150);
+}
+function cerrarPinModal(){
+  document.getElementById("pinModal").classList.remove("show");
+  pinCallback = null;
+}
+async function guardarPinNuevo(){
+  const p1 = document.getElementById("pinInput1").value.trim();
+  const p2 = document.getElementById("pinInput2").value.trim();
+  const msg = document.getElementById("pinMsg");
+  msg.textContent = "";
+  if(!/^\d{4,8}$/.test(p1)){ msg.textContent = "El PIN debe tener entre 4 y 8 dígitos numéricos."; return; }
+  if(p1 !== p2){ msg.textContent = "Los PIN no coinciden."; return; }
+  const h = await hashPin(p1);
+  setPinGuardado(h);
+  const cb = pinCallback;
+  cerrarPinModal();
+  toast("PIN configurado ✅");
+  if(cb) cb();
+}
+async function verificarPinInput(){
+  const p = document.getElementById("pinInput1").value.trim();
+  const msg = document.getElementById("pinMsg");
+  msg.textContent = "";
+  if(!p){ msg.textContent = "Ingresá el PIN."; return; }
+  const ok = await verificarPin(p, getPinGuardado());
+  if(!ok){
+    pinIntentos++;
+    if(pinIntentos >= 3){
+      pinBloqueadoHasta = Date.now() + 30000;
+      pinIntentos = 0;
+      msg.textContent = "3 intentos fallidos. Bloqueado 30 segundos.";
+      setTimeout(()=>{ cerrarPinModal(); }, 1500);
+      return;
+    }
+    msg.textContent = `PIN incorrecto (${3-pinIntentos} intentos restantes).`;
+    return;
+  }
+  pinIntentos = 0;
+  const cb = pinCallback;
+  cerrarPinModal();
+  if(cb) cb();
+}
+
+/* ===== VER MAESTRA (con PIN) ===== */
 async function verMaestraActual(){
-  const p = prompt("Para ver tu contraseña maestra actual, ingresala de nuevo:");
-  if(p === null) return;
-  if(!p){ alert("Contraseña requerida."); return; }
+  const hayPin = !!getPinGuardado();
+  if(!hayPin){
+    abrirPinModal("Configurar PIN", "Vas a crear un PIN de 4 a 8 dígitos para ver la contraseña maestra sin tener que escribir la llave cada vez.", async ()=>{
+      mostrarMaestraEnLock();
+    }, true);
+  } else {
+    abrirPinModal("Ingresá tu PIN", "PIN para ver la contraseña maestra actual.", async ()=>{
+      mostrarMaestraEnLock();
+    }, false);
+  }
+}
+function mostrarMaestraEnLock(){
+  if(!maestraActualGuardada){
+    alert("No se pudo acceder a la llave en memoria. Volvé a desbloquear la bóveda.");
+    return;
+  }
+  const p = maestraActualGuardada;
+  const lock = document.getElementById("lockScreen");
+  const box = document.getElementById("lockBox");
+  const sub = document.getElementById("lockSub");
+  lock.classList.remove("hidden");
+  sub.textContent = "Contraseña maestra actual:";
+  box.innerHTML = `
+    <h2>🔑 Tu contraseña maestra</h2>
+    <div class="key-view">${p}</div>
+    <div class="warn-box">
+      Guardala en un lugar seguro. Si la perdés, no podrás recuperar tus cuentas.
+    </div>
+    <button class="lock-btn" onclick="copiarConBorrado('${p}',15)">📋 Copiar (se borra en 15s)</button>
+    <button class="lock-btn secondary" onclick="exportarLlaveTxt('${p}')">⬇️ Exportar .txt al celular</button>
+    <button class="lock-btn secondary" onclick="volverABoveda()">Cerrar</button>
+  `;
+}
+
+/* ===== CAMBIAR / QUITAR PIN ===== */
+async function cambiarPin(){
+  const actual = prompt("Para cambiar el PIN, ingresá tu contraseña maestra actual:");
+  if(actual === null) return;
+  if(!actual){ alert("Contraseña requerida."); return; }
   try {
     const vault = getVaultObj();
     const salt = unb64(vault.salt);
-    const key = await derivarClave(p, salt);
+    const key = await derivarClave(actual, salt);
     const test = await descifrarTexto(vault.test, key);
     if(test !== "ok") throw new Error("bad");
-    maestraActualGuardada = p;
-    const lock = document.getElementById("lockScreen");
-    const box = document.getElementById("lockBox");
-    const sub = document.getElementById("lockSub");
-    lock.classList.remove("hidden");
-    sub.textContent = "Contraseña maestra actual:";
-    box.innerHTML = `
-      <h2>🔑 Tu contraseña maestra</h2>
-      <div class="key-view">${p}</div>
-      <div class="warn-box">
-        Guardala en un lugar seguro. Si la perdés, no podrás recuperar tus cuentas.
-      </div>
-      <button class="lock-btn" onclick="copiarConBorrado('${p}',15)">📋 Copiar (se borra en 15s)</button>
-      <button class="lock-btn secondary" onclick="exportarLlaveTxt('${p}')">⬇️ Exportar .txt al celular</button>
-      <button class="lock-btn secondary" onclick="volverABoveda()">Cerrar</button>
-    `;
-  } catch(e){
-    alert("Contraseña incorrecta.");
-  }
+    abrirPinModal("Nuevo PIN", "Elegí un nuevo PIN de 4 a 8 dígitos.", ()=>{
+      toast("PIN actualizado ✅");
+    }, true);
+  } catch(e){ alert("Contraseña incorrecta."); }
+}
+async function quitarPin(){
+  const actual = prompt("Para quitar el PIN, ingresá tu contraseña maestra actual:");
+  if(actual === null) return;
+  if(!actual){ alert("Contraseña requerida."); return; }
+  try {
+    const vault = getVaultObj();
+    const salt = unb64(vault.salt);
+    const key = await derivarClave(actual, salt);
+    const test = await descifrarTexto(vault.test, key);
+    if(test !== "ok") throw new Error("bad");
+    localStorage.removeItem("boveda_pin");
+    toast("PIN eliminado");
+  } catch(e){ alert("Contraseña incorrecta."); }
 }
 
 /* ===== NUEVA MAESTRA ===== */
@@ -538,9 +739,7 @@ async function generarNuevaMaestra(){
       <label class="check-row"><input type="checkbox" id="chkNuevaGuardada" onchange="toggleNuevaBtn()"> Ya guardé la nueva contraseña</label>
       <button class="lock-btn" id="btnEntrarNueva" onclick="volverABoveda()" disabled style="opacity:.4">Entrar a la bóveda</button>
     `;
-  } catch(e){
-    alert("Contraseña actual incorrecta.");
-  }
+  } catch(e){ alert("Contraseña actual incorrecta."); }
 }
 function toggleNuevaBtn(){
   const chk = document.getElementById("chkNuevaGuardada");
